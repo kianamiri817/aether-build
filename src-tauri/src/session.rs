@@ -3,6 +3,7 @@ use crate::events::now_millis;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use tauri::Manager;
 
 const SESSION_FILE: &str = "session.json";
 const HISTORY_FILE: &str = "connection-history.json";

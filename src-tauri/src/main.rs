@@ -14,7 +14,7 @@ mod state;
 mod tray;
 
 use state::AppState;
-use tauri::{Manager, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 
 /// Single-instance guard using a named mutex on Windows. On other platforms,
 /// we rely on Tauri's built-in single-instance support or accept the risk.
@@ -27,9 +27,8 @@ fn ensure_single_instance() -> bool {
     }
 
     // Use a named mutex to detect another instance
-    use windows_sys::Win32::System::Threading::{
-        CreateMutexW, GetLastError, ERROR_ALREADY_EXISTS,
-    };
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
 
     let name: Vec<u16> = "Aether-GUI-SingleInstance\0"
         .encode_utf16()

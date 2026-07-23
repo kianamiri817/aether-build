@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::{SocketAddr, TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
+use tauri::Manager;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -75,7 +76,7 @@ fn probe_udp() -> ProbeResult {
                 };
             }
             // Send a DNS query packet (minimal valid DNS query)
-            let query: [u8; 33] = [
+            let query: [u8; 28] = [
                 0x00, 0x01, // Transaction ID
                 0x01, 0x00, // Flags: standard query
                 0x00, 0x01, // Questions: 1

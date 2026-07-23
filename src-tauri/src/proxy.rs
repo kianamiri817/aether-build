@@ -1,8 +1,8 @@
 use crate::aether::profiles::ConnectionProfile;
 use crate::error::AetherError;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ProxyConfig {
     pub socks5: String,
     pub http: String,

@@ -1,4 +1,4 @@
-use super::profiles::{ConnectionProfile, IpVersion, MasqueNoize, Protocol, ScanMode, WgNoize};
+use super::profiles::{ConnectionProfile, MasqueNoize, Protocol, ScanMode, WgNoize};
 use crate::events::now_millis;
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -180,6 +180,7 @@ impl StrategyQueue {
                 // Unknown → escalate after one retry
                 same_strategy_failures >= 1
             }
+            FailureCause::PortConflict => unreachable!("handled by early return above"),
         }
     }
 
@@ -303,7 +304,7 @@ impl StrategyQueue {
             Protocol::Gool => Protocol::Masque,
         };
         let mut p = base.clone();
-        p.protocol = alt_protocol;
+        p.protocol = alt_protocol.clone();
         queue.push_back(ConnectionStrategy {
             profile: p.clone(),
             label: format!("{} fallback", Self::profile_label(&p)),

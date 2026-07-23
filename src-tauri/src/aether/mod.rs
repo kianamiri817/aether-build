@@ -99,7 +99,7 @@ fn emit_structured_log(
     source: &str,
     message: String,
 ) {
-    logs.lock().unwrap().push(category, source, message.clone());
+    logs.lock().unwrap().push(category.clone(), source, message.clone());
     let _ = app.emit(
         crate::events::STRUCTURED_LOG_EVENT,
         &crate::logs::StructuredLogEntry {
@@ -275,28 +275,32 @@ fn handle_unexpected_failure(
 
         let duration_ms = now_millis().saturating_sub(mgr.lineage_started_at);
 
-        // Ask the strategy queue to analyze the failure and escalate
-        if let Some(ref mut queue) = mgr.strategy_queue {
-            match queue.record_failure(phase, failure_message.clone(), duration_ms, &recent_lines) {
-                Some(next) => {
-                    let label = next.label.clone();
-                    let reason = next.reason.clone();
-                    mgr.retry_count += 1;
-                    let attempt = mgr.retry_count;
-                    let max = queue.total_strategies() as u32 * 2; // Each strategy gets up to 2 attempts
-                    (attempt, max, Some(next.profile.clone()), reason, Some(label))
-                }
-                None => {
-                    // All strategies exhausted
-                    let attempt = mgr.retry_count;
-                    let max = queue.total_strategies() as u32 * 2;
-                    (attempt, max, None, String::new(), None)
-                }
-            }
+        // Ask the strategy queue to analyze the failure and escalate.
+        // Use take() to temporarily move the queue out, avoiding borrow
+        // conflicts between the mutable borrow on strategy_queue and the
+        // separate access to retry_count.
+        let mut queue = mgr.strategy_queue.take();
+        let result = if let Some(ref mut q) = queue {
+            let r = q.record_failure(phase, failure_message.clone(), duration_ms, &recent_lines);
+            let total = q.total_strategies();
+            r.map(|n| (n.profile.clone(), n.label.clone(), n.reason.clone(), total))
         } else {
-            // No strategy queue (shouldn't happen, but defensive)
-            mgr.retry_count += 1;
-            (mgr.retry_count, status::MAX_AUTO_RETRIES, None, String::new(), None)
+            None
+        };
+        mgr.strategy_queue = queue;
+
+        match result {
+            Some((profile, label, reason, total)) => {
+                mgr.retry_count += 1;
+                let attempt = mgr.retry_count;
+                let max = total as u32 * 2;
+                (attempt, max, Some(profile), reason, Some(label))
+            }
+            None => {
+                let attempt = mgr.retry_count;
+                let max = mgr.strategy_queue.as_ref().map_or(0, |q| q.total_strategies()) as u32 * 2;
+                (attempt, max, None, String::new(), None)
+            }
         }
     };
 
@@ -470,7 +474,7 @@ fn monitor_connect(
                             timestamp: now_millis(),
                         },
                     );
-                }
+                };
             }
 
             // Persist session for crash recovery
@@ -526,7 +530,7 @@ fn monitor_connected(
     manager: Arc<Mutex<AetherManager>>,
     binary: PathBuf,
     data_dir: PathBuf,
-    profile: ConnectionProfile,
+    _profile: ConnectionProfile,
     logs: Arc<Mutex<LogRingBuffer>>,
 ) {
     loop {
@@ -560,7 +564,7 @@ fn monitor_connected(
 }
 
 pub fn request_disconnect(app: &AppHandle, manager: &Arc<Mutex<AetherManager>>) -> Result<(), AetherError> {
-    let data_dir = app_data_dir(app);
+    let _data_dir = app_data_dir(app);
     let logs = app.state::<crate::state::AppState>().logs.clone();
 
     let had_session = {
@@ -625,7 +629,7 @@ pub fn request_disconnect(app: &AppHandle, manager: &Arc<Mutex<AetherManager>>) 
                     let state = app.state::<crate::state::AppState>();
                     if let Ok(mut stats) = state.live_stats.lock() {
                         *stats = LiveStats::default();
-                    }
+                    };
                 }
 
                 emit_structured_log(

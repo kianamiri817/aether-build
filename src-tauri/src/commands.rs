@@ -5,7 +5,7 @@ use crate::logs::{LogFilter, StructuredLogEntry};
 use crate::proxy;
 use crate::state::{AppState, ConnectionState, LiveStats};
 use crate::tray;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 #[tauri::command]
 pub fn connect(
