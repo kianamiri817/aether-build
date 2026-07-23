@@ -26,20 +26,20 @@ fn ensure_single_instance() -> bool {
         return false; // Already running in this process
     }
 
-    // Use a named mutex to detect another instance
-    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
-    use windows_sys::Win32::System::Threading::CreateMutexW;
-
-    let name: Vec<u16> = "Aether-GUI-SingleInstance\0"
-        .encode_utf16()
-        .collect();
-    unsafe {
-        let _handle = CreateMutexW(std::ptr::null_mut(), 1, name.as_ptr());
-        if GetLastError() == ERROR_ALREADY_EXISTS {
-            return false;
+    // Use a lock file to detect another instance
+    let lock_path = std::env::temp_dir().join("aether-gui-single-instance.lock");
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&lock_path)
+    {
+        Ok(mut file) => {
+            use std::io::Write;
+            let _ = writeln!(file, "{}", std::process::id());
+            true
         }
+        Err(_) => false, // Lock file already exists — another instance is running
     }
-    true
 }
 
 #[cfg(not(windows))]

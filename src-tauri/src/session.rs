@@ -173,15 +173,18 @@ pub fn save_session_on_exit(app_handle: &tauri::AppHandle, state: &AppState) {
             socks_addr,
             connected_at_ms,
         } => {
+            // Clone the data we need before dropping the lock guard
+            let socks = socks_addr.clone();
+            let at_ms = *connected_at_ms;
+            drop(mgr);
             // Connected when app exits — this is a crash/improper shutdown scenario
             // (clean exit would go through disconnect first). Save for recovery.
-            drop(mgr);
             save_connected_session(
                 &data_dir,
                 &ConnectionProfile::default(), // Best effort — profile may not be current
                 "unknown",
-                socks_addr,
-                *connected_at_ms,
+                &socks,
+                at_ms,
                 0,
             );
         }

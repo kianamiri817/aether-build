@@ -282,8 +282,11 @@ fn handle_unexpected_failure(
         let mut queue = mgr.strategy_queue.take();
         let result = if let Some(ref mut q) = queue {
             let r = q.record_failure(phase, failure_message.clone(), duration_ms, &recent_lines);
+            // Consume the reference from record_failure to release the borrow on q,
+            // then we can safely call total_strategies().
+            let next_data = r.map(|n| (n.profile.clone(), n.label.clone(), n.reason.clone()));
             let total = q.total_strategies();
-            r.map(|n| (n.profile.clone(), n.label.clone(), n.reason.clone(), total))
+            next_data.map(|(profile, label, reason)| (profile, label, reason, total))
         } else {
             None
         };
