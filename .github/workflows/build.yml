@@ -1,12 +1,10 @@
 name: build
 
-# Tauri can't cross-bundle from one OS to another, so each platform builds on
-# its own runner. Manual dispatch uploads the bundles as run artifacts (for
-# testing); pushing a v* tag additionally attaches them to a draft release.
 on:
-  workflow_dispatch:
   push:
-    tags: ["v*"]
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -18,21 +16,25 @@ jobs:
       matrix:
         include:
           - name: linux-x86_64
-            os: ubuntu-22.04
-            target: ""
-            aether_asset: ""
-          - name: macos-arm64
-            os: macos-latest
-            target: aarch64-apple-darwin
-            aether_asset: ""
-          - name: macos-x86_64
-            os: macos-latest
-            target: x86_64-apple-darwin
-            aether_asset: aether-macos-x86_64.tar.gz
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            aether_asset: aether-linux-x86_64.tar.gz
+          - name: linux-arm64
+            os: ubuntu-24.04
+            target: aarch64-unknown-linux-gnu
+            aether_asset: aether-linux-arm64.tar.gz
           - name: windows-x86_64
             os: windows-latest
             target: x86_64-pc-windows-gnu
             aether_asset: ""
+          - name: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            aether_asset: aether-macos-arm64.tar.gz
+          - name: macos-x86_64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            aether_asset: aether-macos-x86_64.tar.gz
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -42,44 +44,57 @@ jobs:
           node-version: 22
           cache: npm
 
-      # ── Rust setup ──────────────────────────────────────────────────────
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      # Cache Cargo registry, build artifacts, and the Rust toolchain
-      - name: Cache Cargo
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         with:
           path: |
+            ~/.npm
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: cargo-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: ${{ runner.os }}-build-${{ hashFiles('package-lock.json', 'src-tauri/Cargo.lock') }}
           restore-keys: |
-            cargo-${{ runner.os }}-
+            ${{ runner.os }}-build-
 
-      # ── Windows: MinGW-w64 (GNU toolchain, no MSVC needed) ─────────────
-      - name: Install MinGW-w64 (Windows)
-        if: runner.os == 'Windows'
-        uses: bwoodsend/setup-winlibs-action@v1
+      - name: Setup Rust
+        uses: actions-rs/toolchain@v1
         with:
-          flavour: release
-          components: gcc
+          toolchain: stable
+          profile: minimal
+          targets: ${{ matrix.target }}
+          override: true
 
-      # ── Linux system dependencies ───────────────────────────────────────
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            pkg-config \
+            curl \
+            wget \
+            file
 
-      # ── Fetch Aether core binary ────────────────────────────────────────
+      - name: Install Windows MinGW
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: |
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-crt-git
+            mingw-w64-x86_64-winpthreads-git
+          update: true
+          path-type: System
+
       - name: Fetch Aether core (Linux/macOS)
         if: runner.os != 'Windows'
         env:
           AETHER_ASSET: ${{ matrix.aether_asset }}
-        run: bash src-tauri/binaries/fetch-aether.sh
+        run: |
+          bash src-tauri/binaries/fetch-aether.sh
 
       - name: Fetch Aether core (Windows)
         if: runner.os == 'Windows'
@@ -97,22 +112,12 @@ jobs:
 
       - run: npm ci
 
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          releaseName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          releaseDraft: true
-          args: ${{ matrix.target != '' && format('--target {0}', matrix.target) || '' }}
+      - name: Build Tauri bundle
+        run: npm run tauri build -- --target ${{ matrix.target }}
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
         with:
-          name: bundles-${{ matrix.name }}
+          name: aether-gui-bundle-${{ matrix.name }}
           path: |
-            src-tauri/target/**/bundle/**/*.dmg
-            src-tauri/target/**/bundle/**/*.AppImage
-            src-tauri/target/**/bundle/**/*.deb
-            src-tauri/target/**/bundle/**/*.rpm
-            src-tauri/target/**/bundle/**/*setup.exe
-            src-tauri/target/**/bundle/**/*.msi
+            src-tauri/target/**/bundle/**
