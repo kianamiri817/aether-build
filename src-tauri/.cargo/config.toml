@@ -1,0 +1,8 @@
+# Build configuration for Aether GUI.
+#
+# On Windows we default to the GNU toolchain (x86_64-pc-windows-gnu) so the
+# project builds with MinGW-w64 alone — no Visual Studio or Build Tools needed.
+# The CI workflow overrides this via --target when cross-compiling is required.
+
+[target.x86_64-pc-windows-gnu]
+linker = "x86_64-w64-mingw32-gcc"
