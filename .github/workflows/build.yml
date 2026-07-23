@@ -25,7 +25,7 @@ jobs:
             aether_asset: aether-linux-arm64.tar.gz
           - name: windows-x86_64
             os: windows-latest
-            target: x86_64-pc-windows-gnu
+            target: x86_64-pc-windows-msvc
             aether_asset: ""
           - name: macos-arm64
             os: macos-latest
@@ -76,18 +76,6 @@ jobs:
             curl \
             wget \
             file
-
-      - name: Install Windows MinGW
-        if: runner.os == 'Windows'
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          install: |
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-crt-git
-            mingw-w64-x86_64-winpthreads-git
-          update: true
-          path-type: System
 
       - name: Fetch Aether core (Linux/macOS)
         if: runner.os != 'Windows'
